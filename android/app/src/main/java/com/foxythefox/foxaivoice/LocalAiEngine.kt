@@ -41,7 +41,7 @@ class LocalAiEngine(context: Context) {
     @Synchronized
     fun generate(prompt: String): String {
         val active = conversation ?: error("No local model is loaded.")
-        return active.sendMessage(prompt).text.ifBlank { "I couldn't create a response. Please try again." }
+        return active.sendMessage(prompt).toString().ifBlank { "I couldn't create a response. Please try again." }
     }
 
     @Synchronized
