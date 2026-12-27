@@ -15,6 +15,8 @@ import android.view.inputmethod.EditorInfo
 import android.widget.*
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.animation.ValueAnimator
+import android.view.animation.LinearInterpolator
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -87,7 +89,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setHintTextColor(Color.rgb(128, 147, 169))
             setTextColor(Color.WHITE)
             textSize = 15f
-            singleLine = true
+            setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEND
             setPadding(dp(16), 0, dp(16), 0)
             background = rounded(Color.rgb(20, 29, 47), 18)
@@ -112,7 +114,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setHintTextColor(Color.rgb(110, 128, 150))
             setTextColor(Color.LTGRAY)
             textSize = 12f
-            singleLine = true
+            setSingleLine(true)
             setText(prefs.getString("backend", ""))
             setPadding(dp(12), 0, dp(12), 0)
             background = rounded(Color.rgb(14, 21, 36), 12)
@@ -234,6 +236,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         var mode = 0
             set(value) { field = value; invalidate() }
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var phase = 0f
+        private val glowAnimator = ValueAnimator.ofFloat(0f, 360f).apply {
+            duration = 5200L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            addUpdateListener {
+                phase = it.animatedValue as Float
+                invalidate()
+            }
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            glowAnimator.start()
+        }
+
+        override fun onDetachedFromWindow() {
+            glowAnimator.cancel()
+            super.onDetachedFromWindow()
+        }
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val cx = width / 2f
@@ -248,9 +271,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             paint.shader = RadialGradient(cx, cy, radius * 1.45f, colors, floatArrayOf(0f, .34f, .72f, 1f), Shader.TileMode.CLAMP)
             canvas.drawCircle(cx, cy, radius * 1.45f, paint)
             paint.shader = null
+
+            // Animated RGB halo, similar to the light sweep shown by voice assistants.
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(5f)
+            paint.strokeCap = Paint.Cap.ROUND
+            val ring = RectF(cx - radius * 1.25f, cy - radius * 1.25f, cx + radius * 1.25f, cy + radius * 1.25f)
+            paint.shader = SweepGradient(cx, cy,
+                intArrayOf(Color.CYAN, Color.BLUE, Color.MAGENTA, Color.rgb(255, 70, 160), Color.CYAN),
+                null
+            )
+            canvas.save()
+            canvas.rotate(phase, cx, cy)
+            canvas.drawArc(ring, 0f, 300f, false, paint)
+            canvas.restore()
+            paint.shader = null
+
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(1.5f)
-            paint.color = Color.argb(110, 110, 220, 255)
+            paint.color = Color.argb(150, 110, 220, 255)
             canvas.drawCircle(cx, cy, radius * 1.12f, paint)
             paint.style = Paint.Style.FILL
             paint.color = Color.argb(210, 255, 255, 255)
