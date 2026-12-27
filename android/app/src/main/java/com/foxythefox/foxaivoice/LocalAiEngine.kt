@@ -10,11 +10,14 @@ import com.google.ai.edge.litertlm.EngineConfig
 import java.io.File
 
 class LocalAiEngine(context: Context) {
+    companion object {
+        const val DEFAULT_SYSTEM_INSTRUCTION = "You are FoxAI, a helpful and concise voice assistant. Reply in the same language as the user, including Persian or English."
+    }
     private val cachePath = context.cacheDir.absolutePath
     private var engine: Engine? = null
     private var conversation: Conversation? = null
 
-    fun load(modelFile: File) {
+    fun load(modelFile: File, systemInstruction: String = DEFAULT_SYSTEM_INSTRUCTION) {
         close()
         require(modelFile.exists() && modelFile.length() > 0L) { "Model file is missing or empty." }
         val loadedEngine = Engine(
@@ -28,8 +31,7 @@ class LocalAiEngine(context: Context) {
         val loadedConversation = loadedEngine.createConversation(
             ConversationConfig(
                 systemInstruction = Contents.of(
-                    "You are FoxAI, a helpful and concise voice assistant. " +
-                    "Reply in the same language as the user, including Persian or English."
+                    systemInstruction
                 ),
                 maxOutputToken = 256
             )
