@@ -20,7 +20,6 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import android.net.Uri
-import android.content.Intent
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -224,6 +223,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(4), dp(9), dp(4), 0)
         }, match(LinearLayout.LayoutParams.WRAP_CONTENT))
 
+        refreshModelList()
         setContentView(ScrollView(this).apply {
             isFillViewport = true
             addView(page)
