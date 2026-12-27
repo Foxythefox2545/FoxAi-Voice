@@ -5,9 +5,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.Cursor
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
@@ -15,6 +17,10 @@ import android.view.Gravity
 import android.view.inputmethod.EditorInfo
 import android.widget.*
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import android.net.Uri
+import android.content.Intent
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -25,6 +31,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var orb: OrbView
     private lateinit var input: EditText
     private lateinit var backend: EditText
+    private lateinit var modelPicker: Spinner
+    private lateinit var modelInfo: TextView
+    private val modelsDir by lazy { File(filesDir, "models").apply { mkdirs() } }
+    private var modelFiles: List<File> = emptyList()
+    @Volatile private var localAi: LocalAiEngine? = null
     private lateinit var conversation: TextView
     private lateinit var tts: TextToSpeech
     private val prefs by lazy { getSharedPreferences("foxai", Context.MODE_PRIVATE) }
@@ -127,8 +138,61 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         page.addView(send, LinearLayout.LayoutParams(matchParent(), dp(47)).apply { topMargin = dp(8) })
 
+        page.addView(TextView(this).apply {
+            text = "ON-DEVICE AI MODELS"
+            textSize = 11f
+            letterSpacing = .16f
+            setTextColor(Color.rgb(103, 205, 232))
+            setPadding(dp(2), dp(20), 0, dp(7))
+        }, match(LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        modelInfo = TextView(this).apply {
+            text = "Import a compatible model once. FoxAI can then generate replies offline."
+            textSize = 12f
+            setTextColor(Color.rgb(145, 164, 190))
+            setPadding(dp(2), 0, dp(2), dp(8))
+        }
+        page.addView(modelInfo, match(LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        modelPicker = Spinner(this).apply {
+            background = rounded(Color.rgb(20, 30, 49), 12)
+        }
+        page.addView(modelPicker, LinearLayout.LayoutParams(matchParent(), dp(48)))
+
+        page.addView(Button(this).apply {
+            text = "＋  Import .litertlm model"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(38, 101, 174), 16)
+            setOnClickListener { chooseModelFile() }
+        }, LinearLayout.LayoutParams(matchParent(), dp(47)).apply { topMargin = dp(8) })
+
+        page.addView(Button(this).apply {
+            text = "Get Gemma 3 270M (about 304 MB)"
+            isAllCaps = false
+            setTextColor(Color.rgb(100, 226, 255))
+            background = rounded(Color.rgb(14, 25, 43), 14)
+            setOnClickListener { openModelPage("https://huggingface.co/litert-community/gemma-3-270m-it/tree/main") }
+        }, LinearLayout.LayoutParams(matchParent(), dp(44)).apply { topMargin = dp(8) })
+
+        page.addView(Button(this).apply {
+            text = "Get Gemma 3 1B (about 584 MB)"
+            isAllCaps = false
+            setTextColor(Color.rgb(100, 226, 255))
+            background = rounded(Color.rgb(14, 25, 43), 14)
+            setOnClickListener { openModelPage("https://huggingface.co/litert-community/Gemma3-1B-IT/tree/main") }
+        }, LinearLayout.LayoutParams(matchParent(), dp(44)).apply { topMargin = dp(6) })
+
+        page.addView(TextView(this).apply {
+            text = "Download the .litertlm file in your browser, then import it here. Model pages may require a Hugging Face login and licence acceptance. Start with Gemma 3 270M on a 4 GB RAM phone."
+            textSize = 11f
+            setTextColor(Color.rgb(104, 124, 151))
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(8), dp(4), 0)
+        }, match(LinearLayout.LayoutParams.WRAP_CONTENT))
+
         val settingsTitle = TextView(this).apply {
-            text = "CONNECTION"
+            text = "OPTIONAL CLOUD BACKEND"
             textSize = 11f
             letterSpacing = .16f
             setTextColor(Color.rgb(103, 205, 232))
@@ -153,7 +217,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(backend, LinearLayout.LayoutParams(matchParent(), dp(45)))
 
         page.addView(TextView(this).apply {
-            text = "Connect your own secure AI backend to enable generated answers. Your API key belongs on the server, not in the app."
+            text = "You do not need this when a local model is installed. Cloud backend support is optional."
             textSize = 11f
             setTextColor(Color.rgb(104, 124, 151))
             gravity = Gravity.CENTER
@@ -200,6 +264,98 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 input.setText(spoken)
                 sendMessage(spoken)
             } else status.text = "Didn't catch that. Tap to try again."
+        } else if (requestCode == 43 && resultCode == RESULT_OK) {
+            data?.data?.let { importModel(it) }
+        }
+    }
+
+    private fun chooseModelFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        startActivityForResult(intent, 43)
+    }
+
+    private fun openModelPage(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            status.text = "Couldn't open the model page."
+        }
+    }
+
+    private fun importModel(uri: Uri) {
+        status.text = "Importing model…"
+        thread {
+            try {
+                var displayName = "foxai-model.litertlm"
+                val cursor: Cursor? = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                cursor?.use { if (it.moveToFirst()) displayName = it.getString(0) ?: displayName }
+                if (!displayName.endsWith(".litertlm", ignoreCase = true)) {
+                    throw IllegalArgumentException("Please choose a .litertlm model file.")
+                }
+                val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                val destination = File(modelsDir, safeName)
+                contentResolver.openInputStream(uri)?.use { source ->
+                    FileOutputStream(destination).use { target -> source.copyTo(target) }
+                } ?: throw IllegalStateException("Couldn't read the selected file.")
+                runOnUiThread {
+                    refreshModelList(destination.name)
+                    status.text = "Model imported. Loading…"
+                }
+            } catch (error: Exception) {
+                runOnUiThread { status.text = error.message ?: "Model import failed." }
+            }
+        }
+    }
+
+    private fun refreshModelList(selectName: String? = null) {
+        modelFiles = modelsDir.listFiles { file -> file.isFile && file.name.endsWith(".litertlm", true) }
+            ?.sortedBy { it.name.lowercase(Locale.ROOT) } ?: emptyList()
+        val labels = if (modelFiles.isEmpty()) listOf("No models imported") else modelFiles.map { it.name }
+        modelPicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
+        if (modelFiles.isEmpty()) {
+            modelInfo.text = "No local model yet. Get one below, then import its .litertlm file."
+            return
+        }
+        val wanted = selectName ?: prefs.getString("selected_model", null)
+        val index = modelFiles.indexOfFirst { it.name == wanted }.let { if (it >= 0) it else 0 }
+        modelPicker.setSelection(index)
+        modelPicker.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                val selected = modelFiles.getOrNull(position) ?: return
+                prefs.edit().putString("selected_model", selected.name).apply()
+                loadLocalModel(selected)
+            }
+        }
+        modelPicker.onItemSelectedListener?.onItemSelected(modelPicker, null, index, 0)
+    }
+
+    private fun loadLocalModel(file: File) {
+        status.text = "Loading \${file.name}…"
+        modelInfo.text = "Preparing the local model. First load can take several seconds."
+        orb.mode = 2
+        thread {
+            try {
+                val engine = LocalAiEngine(applicationContext)
+                engine.load(file)
+                val old = localAi
+                localAi = engine
+                old?.close()
+                runOnUiThread {
+                    status.text = "FoxAI is ready — offline"
+                    modelInfo.text = "Active model: \${file.name}. Replies are generated on this phone."
+                    orb.mode = 0
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    status.text = "Couldn't load this model."
+                    modelInfo.text = error.message ?: "Check that this is a compatible .litertlm file."
+                    orb.mode = 0
+                }
+            }
         }
     }
 
@@ -207,11 +363,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val clean = message.trim()
         if (clean.isEmpty()) return
         input.setText("")
+        val offline = localAi
+        if (offline != null) {
+            conversation.text = "YOU\n$clean\n\nFOXAI\nThinking on your device…"
+            status.text = "FoxAI is thinking offline…"
+            orb.mode = 2
+            thread {
+                try {
+                    val reply = offline.generate(clean)
+                    runOnUiThread {
+                        status.text = "FoxAI is ready — offline"
+                        conversation.text = "YOU\n$clean\n\nFOXAI\n$reply"
+                        orb.mode = 3
+                        speak(reply)
+                    }
+                } catch (error: Exception) {
+                    runOnUiThread {
+                        status.text = "Local model error"
+                        conversation.text = "YOU\n$clean\n\nFOXAI\nCouldn't generate a response. Try selecting the model again."
+                        modelInfo.text = error.message ?: "Unknown local inference error."
+                        orb.mode = 0
+                    }
+                }
+            }
+            return
+        }
         val endpoint = backend.text.toString().trim().ifBlank { prefs.getString("backend", "").orEmpty() }
         conversation.text = "YOU\n$clean\n\nFOXAI\nThinking…"
         if (endpoint.isBlank()) {
             status.text = "AI server not connected"
-            conversation.text = "YOU\n$clean\n\nFOXAI\nConnect your FoxAI HTTPS backend below to receive AI-generated answers."
+            conversation.text = "YOU\n$clean\n\nFOXAI\nImport a compatible .litertlm model above to generate answers offline, without an AI API."
             speak("Please connect your FoxAI server to enable AI answers.")
             return
         }
@@ -260,6 +441,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        localAi?.close()
+        localAi = null
         if (::tts.isInitialized) tts.shutdown()
         super.onDestroy()
     }
