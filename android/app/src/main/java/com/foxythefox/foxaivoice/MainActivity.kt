@@ -339,11 +339,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         orb.mode = 2
         thread {
             try {
+                val old = localAi
+                localAi = null
+                old?.close()
                 val engine = LocalAiEngine(applicationContext)
                 engine.load(file)
-                val old = localAi
                 localAi = engine
-                old?.close()
                 runOnUiThread {
                     status.text = "FoxAI is ready — offline"
                     modelInfo.text = "Active model: \${file.name}. Replies are generated on this phone."
