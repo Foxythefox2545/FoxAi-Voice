@@ -15,8 +15,6 @@ import android.view.inputmethod.EditorInfo
 import android.widget.*
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -29,7 +27,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var input: EditText
     private lateinit var backend: EditText
     private lateinit var tts: TextToSpeech
-    private var listening = false
     private val prefs by lazy { getSharedPreferences("foxai", Context.MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,7 +47,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             letterSpacing = 0.28f
             setTextColor(Color.rgb(102, 225, 247))
             gravity = Gravity.CENTER
-        }, match(WRAP_CONTENT))
+        }, match(LinearLayout.LayoutParams.WRAP_CONTENT))
 
         page.addView(TextView(this).apply {
             text = "Your AI assistant"
@@ -58,7 +55,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             setPadding(0, dp(8), 0, dp(2))
-        }, match(WRAP_CONTENT))
+        }, match(LinearLayout.LayoutParams.WRAP_CONTENT))
 
         orb = OrbView(this)
         page.addView(orb, LinearLayout.LayoutParams(dp(230), dp(230)).apply {
@@ -67,12 +64,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
 
         status = TextView(this).apply {
-            text = "Tap the orb to speak"
+            text = "Tap the button to speak"
             textSize = 15f
             setTextColor(Color.rgb(183, 199, 218))
             gravity = Gravity.CENTER
         }
-        page.addView(status, match(WRAP_CONTENT))
+        page.addView(status, match(LinearLayout.LayoutParams.WRAP_CONTENT))
 
         val mic = Button(this).apply {
             text = "  🎙  Talk to FoxAI"
@@ -131,7 +128,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(Color.rgb(105, 125, 150))
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, 0)
-        }, match(WRAP_CONTENT))
+        }, match(LinearLayout.LayoutParams.WRAP_CONTENT))
 
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(page) })
     }
@@ -141,8 +138,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             status.text = "Speech recognition isn't available on this device."
             return
         }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 41)
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 41)
             return
         }
         try {
@@ -179,7 +176,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         input.setText("")
         val endpoint = backend.text.toString().trim().ifBlank { prefs.getString("backend", "").orEmpty() }
         if (endpoint.isBlank()) {
-            status.text = "Your message: $clean"
+            status.text = "I heard you say: $clean"
             speak("I heard you say: $clean. Connect the FoxAI backend URL to enable AI answers.")
             return
         }
@@ -204,7 +201,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     orb.mode = 3
                     speak(reply)
                 }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 runOnUiThread {
                     status.text = "Couldn't reach the backend. Check the HTTPS URL and connection."
                     orb.mode = 0
