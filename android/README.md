@@ -1,37 +1,38 @@
 # FoxAI Voice — Android
 
-FoxAI Voice is a native Android voice-assistant app with its own launcher icon and a dedicated assistant screen inspired by the interaction patterns of Siri and Bixby.
+FoxAI Voice is a native Android voice assistant with an on-device AI mode.
 
-## Included in this preview
+## Offline AI
 
-- Native Kotlin Android app (no large UI framework)
-- Custom FoxAI launcher icon
-- Full-screen assistant-style interface
-- Animated cyan / blue / violet voice orb
-- Tap the orb or microphone to start speech recognition
-- Text conversations and spoken replies using Android Text-to-Speech
-- Optional HTTPS AI backend connection, saved on the device
-- Minimum Android version: 6.0 (API 23)
+The Android app integrates Google's LiteRT-LM runtime and runs compatible `.litertlm` model files locally. Once a model is downloaded and imported, text generation runs on the phone and does not send prompts to an AI API.
 
-## AI connection
+- Local model inference using the CPU backend
+- Import compatible `.litertlm` files from device storage
+- Switch between imported local models
+- Model weights are stored in the app's private storage
+- Speech input and spoken replies
+- No model weights are bundled in the APK
 
-This app is the Android client. To generate actual AI answers, connect it to a secure FoxAI backend URL. It sends:
+## Starter models
 
-```json
-{ "message": "Hello FoxAI" }
-```
+The app links to these LiteRT-LM model repositories:
 
-The server should return:
+- **Gemma 3 270M IT** — around 304 MB; recommended starting point for lower-memory phones. Download `gemma3-270m-it-q8.litertlm`.
+  https://huggingface.co/litert-community/gemma-3-270m-it/tree/main
+- **Gemma 3 1B IT** — around 584 MB; more capable but heavier. Download `gemma3-1b-it-int4.litertlm`.
+  https://huggingface.co/litert-community/Gemma3-1B-IT/tree/main
 
-```json
-{ "reply": "Hello! How can I help?" }
-```
+Some model pages require a Hugging Face login and acceptance of the model licence. Download the `.litertlm` file in the browser, then choose **Import .litertlm model** in FoxAI. The app does not collect or store a Hugging Face token.
 
-Keep model-provider API keys on the server. Do not put secret keys in the APK. Without a configured backend, the app can capture speech and speak a setup message, but it does not pretend to generate AI answers.
+For a 4 GB RAM phone, start with Gemma 3 270M. Larger models may be slow or may not fit comfortably in available memory. Actual performance depends on the chipset, free RAM, and thermals.
 
-## Side-button / system assistant note
+## Offline limitations
 
-This preview opens as a standalone assistant app. Making it the assistant launched by holding Samsung's Side button requires Android's assistant-role integration and support from the installed One UI version. The app cannot silently remap the hardware key. On supported Samsung devices, check **Settings → Advanced features → Side button → Press and hold → Digital assistant** after a compatible default assistant has been configured. This preview does not yet register as a full Android VoiceInteractionService, so the Side button integration is not claimed as complete.
+- The initial model download requires internet; inference is offline after import.
+- Android speech recognition availability and language support depend on the speech service installed on the device. Some speech-to-text services may still use the network.
+- Text-to-speech uses the installed Android TTS voice.
+- FoxAI is the assistant app and personality running open-weight models; it is not a foundation model trained from scratch by this project.
+- Model weights are not included in the APK, keeping the installation small.
 
 ## Build
 
@@ -41,6 +42,8 @@ Open the `android/` directory in Android Studio, or build with Gradle 8.9 and JD
 gradle assembleDebug
 ```
 
-APK output:
+APK output: `android/app/build/outputs/apk/debug/app-debug.apk`
 
-`android/app/build/outputs/apk/debug/app-debug.apk`
+## System assistant / Side key
+
+This preview opens as a standalone assistant app. Making it the assistant launched by holding Samsung's Side button still requires Android's assistant-role / VoiceInteractionService integration and support from the installed One UI version. The app does not silently remap the hardware key.
