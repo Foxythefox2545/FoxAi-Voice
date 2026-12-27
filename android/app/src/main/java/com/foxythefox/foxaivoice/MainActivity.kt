@@ -2,21 +2,18 @@ package com.foxythefox.foxaivoice
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.*
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
-import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.*
-import android.content.Context
-import android.graphics.drawable.GradientDrawable
-import android.animation.ValueAnimator
-import android.view.animation.LinearInterpolator
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -28,93 +25,124 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var orb: OrbView
     private lateinit var input: EditText
     private lateinit var backend: EditText
+    private lateinit var conversation: TextView
     private lateinit var tts: TextToSpeech
     private val prefs by lazy { getSharedPreferences("foxai", Context.MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(7, 11, 22)
-        window.navigationBarColor = Color.rgb(7, 11, 22)
+        window.statusBarColor = Color.rgb(5, 8, 19)
+        window.navigationBarColor = Color.rgb(5, 8, 19)
         tts = TextToSpeech(this, this)
 
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(28), dp(24), dp(18))
-            setBackgroundColor(Color.rgb(7, 11, 22))
+            setPadding(dp(22), dp(18), dp(22), dp(20))
+            setBackgroundColor(Color.rgb(5, 8, 19))
         }
+
         page.addView(TextView(this).apply {
-            text = "FOXAI VOICE"
-            textSize = 13f
-            letterSpacing = 0.28f
-            setTextColor(Color.rgb(102, 225, 247))
+            text = "✦  FOXAI"
+            textSize = 14f
+            letterSpacing = .22f
+            setTextColor(Color.rgb(100, 226, 255))
             gravity = Gravity.CENTER
         }, match(LinearLayout.LayoutParams.WRAP_CONTENT))
 
         page.addView(TextView(this).apply {
-            text = "Your AI assistant"
-            textSize = 25f
+            text = "How can I help?"
+            textSize = 29f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(2))
+            setPadding(0, dp(9), 0, dp(2))
+        }, match(LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        page.addView(TextView(this).apply {
+            text = "Your voice-powered AI assistant"
+            textSize = 13f
+            setTextColor(Color.rgb(145, 164, 190))
+            gravity = Gravity.CENTER
         }, match(LinearLayout.LayoutParams.WRAP_CONTENT))
 
         orb = OrbView(this)
-        page.addView(orb, LinearLayout.LayoutParams(dp(230), dp(230)).apply {
-            topMargin = dp(24)
-            bottomMargin = dp(12)
+        page.addView(orb, LinearLayout.LayoutParams(dp(220), dp(220)).apply {
+            topMargin = dp(14)
+            bottomMargin = dp(5)
         })
 
         status = TextView(this).apply {
-            text = "Tap the button to speak"
-            textSize = 15f
-            setTextColor(Color.rgb(183, 199, 218))
+            text = "Tap the orb or microphone to talk"
+            textSize = 14f
+            setTextColor(Color.rgb(190, 207, 229))
             gravity = Gravity.CENTER
         }
         page.addView(status, match(LinearLayout.LayoutParams.WRAP_CONTENT))
 
         val mic = Button(this).apply {
-            text = "  🎙  Talk to FoxAI"
+            text = "🎙   Talk to FoxAI"
             textSize = 16f
-            setTextColor(Color.rgb(4, 17, 29))
-            background = rounded(Color.rgb(67, 220, 244), 28)
+            isAllCaps = false
+            setTextColor(Color.rgb(3, 14, 28))
+            background = rounded(Color.rgb(76, 222, 247), 26)
             setOnClickListener { startListening() }
         }
         page.addView(mic, LinearLayout.LayoutParams(matchParent(), dp(54)).apply {
-            topMargin = dp(20)
+            topMargin = dp(17)
+        })
+        orb.setOnClickListener { startListening() }
+
+        conversation = TextView(this).apply {
+            text = "FoxAI\nI'm ready when you are."
+            textSize = 14f
+            setTextColor(Color.rgb(225, 235, 248))
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            background = rounded(Color.rgb(17, 27, 46), 18)
+        }
+        page.addView(conversation, LinearLayout.LayoutParams(matchParent(), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(17)
         })
 
         input = EditText(this).apply {
-            hint = "Ask FoxAI anything..."
-            setHintTextColor(Color.rgb(128, 147, 169))
+            hint = "Message FoxAI…"
+            setHintTextColor(Color.rgb(122, 144, 170))
             setTextColor(Color.WHITE)
             textSize = 15f
             setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEND
             setPadding(dp(16), 0, dp(16), 0)
-            background = rounded(Color.rgb(20, 29, 47), 18)
+            background = rounded(Color.rgb(20, 30, 49), 18)
             setOnEditorActionListener { _, action, _ ->
                 if (action == EditorInfo.IME_ACTION_SEND) { sendMessage(text.toString()); true } else false
             }
         }
-        page.addView(input, LinearLayout.LayoutParams(matchParent(), dp(52)).apply {
-            topMargin = dp(16)
-        })
+        page.addView(input, LinearLayout.LayoutParams(matchParent(), dp(52)).apply { topMargin = dp(12) })
 
         val send = Button(this).apply {
-            text = "Send"
+            text = "Send message"
+            isAllCaps = false
             setTextColor(Color.WHITE)
-            background = rounded(Color.rgb(39, 105, 166), 18)
+            background = rounded(Color.rgb(38, 101, 174), 18)
             setOnClickListener { sendMessage(input.text.toString()) }
         }
-        page.addView(send, LinearLayout.LayoutParams(matchParent(), dp(48)).apply { topMargin = dp(8) })
+        page.addView(send, LinearLayout.LayoutParams(matchParent(), dp(47)).apply { topMargin = dp(8) })
+
+        val settingsTitle = TextView(this).apply {
+            text = "CONNECTION"
+            textSize = 11f
+            letterSpacing = .16f
+            setTextColor(Color.rgb(103, 205, 232))
+            setPadding(dp(2), dp(18), 0, dp(7))
+        }
+        page.addView(settingsTitle, match(LinearLayout.LayoutParams.WRAP_CONTENT))
 
         backend = EditText(this).apply {
-            hint = "Backend HTTPS URL (optional for now)"
+            hint = "Your FoxAI HTTPS server URL"
             setHintTextColor(Color.rgb(110, 128, 150))
             setTextColor(Color.LTGRAY)
             textSize = 12f
             setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             setText(prefs.getString("backend", ""))
             setPadding(dp(12), 0, dp(12), 0)
             background = rounded(Color.rgb(14, 21, 36), 12)
@@ -122,17 +150,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (!hasFocus) prefs.edit().putString("backend", text.toString().trim()).apply()
             }
         }
-        page.addView(backend, LinearLayout.LayoutParams(matchParent(), dp(44)).apply { topMargin = dp(14) })
+        page.addView(backend, LinearLayout.LayoutParams(matchParent(), dp(45)))
 
         page.addView(TextView(this).apply {
-            text = "Early preview • Voice input uses your device's speech service"
+            text = "Connect your own secure AI backend to enable generated answers. Your API key belongs on the server, not in the app."
             textSize = 11f
-            setTextColor(Color.rgb(105, 125, 150))
+            setTextColor(Color.rgb(104, 124, 151))
             gravity = Gravity.CENTER
-            setPadding(0, dp(12), 0, 0)
+            setPadding(dp(4), dp(9), dp(4), 0)
         }, match(LinearLayout.LayoutParams.WRAP_CONTENT))
 
-        setContentView(ScrollView(this).apply { isFillViewport = true; addView(page) })
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(page)
+        })
     }
 
     private fun startListening() {
@@ -177,12 +208,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (clean.isEmpty()) return
         input.setText("")
         val endpoint = backend.text.toString().trim().ifBlank { prefs.getString("backend", "").orEmpty() }
+        conversation.text = "YOU\n$clean\n\nFOXAI\nThinking…"
         if (endpoint.isBlank()) {
-            status.text = "I heard you say: $clean"
-            speak("I heard you say: $clean. Connect the FoxAI backend URL to enable AI answers.")
+            status.text = "AI server not connected"
+            conversation.text = "YOU\n$clean\n\nFOXAI\nConnect your FoxAI HTTPS backend below to receive AI-generated answers."
+            speak("Please connect your FoxAI server to enable AI answers.")
             return
         }
-        status.text = "Thinking…"
+        status.text = "FoxAI is thinking…"
         orb.mode = 2
         thread {
             try {
@@ -193,19 +226,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
                 }
-                connection.outputStream.use { it.write(JSONObject().put("message", clean).toString().toByteArray(Charsets.UTF_8)) }
-                val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
-                val body = stream.bufferedReader().use { it.readText() }
+                connection.outputStream.use {
+                    it.write(JSONObject().put("message", clean).toString().toByteArray(Charsets.UTF_8))
+                }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 connection.disconnect()
+                if (code !in 200..299) throw IllegalStateException("HTTP $code")
                 val reply = JSONObject(body).optString("reply", "The server did not return a reply.")
                 runOnUiThread {
-                    status.text = reply
+                    status.text = "FoxAI"
+                    conversation.text = "YOU\n$clean\n\nFOXAI\n$reply"
                     orb.mode = 3
                     speak(reply)
                 }
             } catch (_: Exception) {
                 runOnUiThread {
-                    status.text = "Couldn't reach the backend. Check the HTTPS URL and connection."
+                    status.text = "Connection problem"
+                    conversation.text = "YOU\n$clean\n\nFOXAI\nCouldn't reach the AI server. Check the HTTPS URL and try again."
                     orb.mode = 0
                 }
             }
@@ -229,66 +268,53 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun match(height: Int) = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, height)
     private fun matchParent() = LinearLayout.LayoutParams.MATCH_PARENT
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
-        setColor(color); cornerRadius = dp(radius).toFloat()
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
     }
 
-    class OrbView(context: Context) : View(context) {
+    class OrbView(context: Context) : android.view.View(context) {
         var mode = 0
             set(value) { field = value; invalidate() }
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var phase = 0f
-        private val glowAnimator = ValueAnimator.ofFloat(0f, 360f).apply {
+        private val animator = android.animation.ValueAnimator.ofFloat(0f, 360f).apply {
             duration = 5200L
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = LinearInterpolator()
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            interpolator = android.view.animation.LinearInterpolator()
             addUpdateListener {
                 phase = it.animatedValue as Float
                 invalidate()
             }
         }
-
-        override fun onAttachedToWindow() {
-            super.onAttachedToWindow()
-            glowAnimator.start()
-        }
-
-        override fun onDetachedFromWindow() {
-            glowAnimator.cancel()
-            super.onDetachedFromWindow()
-        }
+        override fun onAttachedToWindow() { super.onAttachedToWindow(); animator.start() }
+        override fun onDetachedFromWindow() { animator.cancel(); super.onDetachedFromWindow() }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val cx = width / 2f
             val cy = height / 2f
-            val radius = minOf(width, height) * 0.36f
-            val colors = when (mode) {
-                1 -> intArrayOf(Color.WHITE, Color.rgb(50, 225, 255), Color.rgb(45, 105, 255), Color.TRANSPARENT)
-                2 -> intArrayOf(Color.WHITE, Color.rgb(100, 130, 255), Color.rgb(170, 75, 255), Color.TRANSPARENT)
+            val radius = minOf(width, height) * .34f
+            val palette = when (mode) {
+                1 -> intArrayOf(Color.WHITE, Color.CYAN, Color.BLUE, Color.TRANSPARENT)
+                2 -> intArrayOf(Color.WHITE, Color.rgb(125, 115, 255), Color.MAGENTA, Color.TRANSPARENT)
                 3 -> intArrayOf(Color.WHITE, Color.rgb(65, 245, 220), Color.rgb(70, 120, 255), Color.TRANSPARENT)
                 else -> intArrayOf(Color.WHITE, Color.rgb(45, 220, 255), Color.rgb(65, 100, 245), Color.TRANSPARENT)
             }
-            paint.shader = RadialGradient(cx, cy, radius * 1.45f, colors, floatArrayOf(0f, .34f, .72f, 1f), Shader.TileMode.CLAMP)
-            canvas.drawCircle(cx, cy, radius * 1.45f, paint)
+            paint.style = Paint.Style.FILL
+            paint.shader = RadialGradient(cx, cy, radius * 1.65f, palette, floatArrayOf(0f, .32f, .7f, 1f), Shader.TileMode.CLAMP)
+            canvas.drawCircle(cx, cy, radius * 1.65f, paint)
             paint.shader = null
-
-            // Animated RGB halo, similar to the light sweep shown by voice assistants.
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(5f)
             paint.strokeCap = Paint.Cap.ROUND
-            val ring = RectF(cx - radius * 1.25f, cy - radius * 1.25f, cx + radius * 1.25f, cy + radius * 1.25f)
-            paint.shader = SweepGradient(cx, cy,
-                intArrayOf(Color.CYAN, Color.BLUE, Color.MAGENTA, Color.rgb(255, 70, 160), Color.CYAN),
-                null
-            )
+            paint.shader = SweepGradient(cx, cy, intArrayOf(Color.CYAN, Color.BLUE, Color.MAGENTA, Color.rgb(255, 75, 170), Color.CYAN), null)
+            val ring = RectF(cx - radius * 1.28f, cy - radius * 1.28f, cx + radius * 1.28f, cy + radius * 1.28f)
             canvas.save()
             canvas.rotate(phase, cx, cy)
-            canvas.drawArc(ring, 0f, 300f, false, paint)
+            canvas.drawArc(ring, 0f, 305f, false, paint)
             canvas.restore()
             paint.shader = null
-
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = dp(1.5f)
+            paint.strokeWidth = dp(1.4f)
             paint.color = Color.argb(150, 110, 220, 255)
             canvas.drawCircle(cx, cy, radius * 1.12f, paint)
             paint.style = Paint.Style.FILL
