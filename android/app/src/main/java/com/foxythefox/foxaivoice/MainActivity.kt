@@ -32,6 +32,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var backend: EditText
     private lateinit var modelPicker: Spinner
     private lateinit var modelInfo: TextView
+    private lateinit var packPicker: Spinner
+    private lateinit var packInfo: TextView
+    private val packsDir by lazy { File(filesDir, "packs").apply { mkdirs() } }
+    private var packFiles: List<File> = emptyList()
     private val modelsDir by lazy { File(filesDir, "models").apply { mkdirs() } }
     private var modelFiles: List<File> = emptyList()
     @Volatile private var localAi: LocalAiEngine? = null
@@ -158,6 +162,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         page.addView(modelPicker, LinearLayout.LayoutParams(matchParent(), dp(48)))
 
+        page.addView(TextView(this).apply {
+            text = "FOXAI MODEL EXTENSIONS (.FAP)"
+            textSize = 11f
+            letterSpacing = .16f
+            setTextColor(Color.rgb(103, 205, 232))
+            setPadding(dp(2), dp(17), 0, dp(7))
+        }, match(LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        packInfo = TextView(this).apply {
+            text = "FAP packs add a specialist personality and instructions to your installed AI model."
+            textSize = 12f
+            setTextColor(Color.rgb(145, 164, 190))
+            setPadding(dp(2), 0, dp(2), dp(8))
+        }
+        page.addView(packInfo, match(LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        packPicker = Spinner(this).apply {
+            background = rounded(Color.rgb(20, 30, 49), 12)
+        }
+        page.addView(packPicker, LinearLayout.LayoutParams(matchParent(), dp(48)))
+
+        page.addView(Button(this).apply {
+            text = "＋  Import .fap extension"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(38, 101, 174), 16)
+            setOnClickListener { chooseFapFile() }
+        }, LinearLayout.LayoutParams(matchParent(), dp(47)).apply { topMargin = dp(8) })
+
         page.addView(Button(this).apply {
             text = "＋  Import .litertlm model"
             isAllCaps = false
@@ -224,6 +257,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }, match(LinearLayout.LayoutParams.WRAP_CONTENT))
 
         refreshModelList()
+        refreshFapList()
         setContentView(ScrollView(this).apply {
             isFillViewport = true
             addView(page)
@@ -266,6 +300,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } else status.text = "Didn't catch that. Tap to try again."
         } else if (requestCode == 43 && resultCode == RESULT_OK) {
             data?.data?.let { importModel(it) }
+        } else if (requestCode == 44 && resultCode == RESULT_OK) {
+            data?.data?.let { importFapPackage(it) }
         }
     }
 
@@ -275,6 +311,79 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             type = "*/*"
         }
         startActivityForResult(intent, 43)
+    }
+
+    private fun chooseFapFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+        }
+        startActivityForResult(intent, 44)
+    }
+
+    private fun importFapPackage(uri: Uri) {
+        status.text = "Installing FAP extension…"
+        thread {
+            try {
+                var displayName = "foxai-extension.fap"
+                val cursor: Cursor? = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                cursor?.use { if (it.moveToFirst()) displayName = it.getString(0) ?: displayName }
+                require(displayName.endsWith(".fap", ignoreCase = true)) {
+                    "Choose a FoxAI .fap extension package."
+                }
+                val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                val destination = File(packsDir, safeName)
+                contentResolver.openInputStream(uri)?.use { source ->
+                    FileOutputStream(destination).use { target -> source.copyTo(target) }
+                } ?: throw IllegalStateException("Couldn't read the selected FAP file.")
+                val pack = FapPackage.read(destination)
+                runOnUiThread {
+                    refreshFapList(destination.name)
+                    packInfo.text = "${pack.name}: ${pack.description}"
+                    status.text = "FAP extension installed."
+                }
+            } catch (error: Exception) {
+                runOnUiThread { status.text = error.message ?: "FAP installation failed." }
+            }
+        }
+    }
+
+    private fun refreshFapList(selectName: String? = null) {
+        packFiles = packsDir.listFiles { file -> file.isFile && file.name.endsWith(".fap", true) }
+            ?.sortedBy { it.name.lowercase(Locale.ROOT) } ?: emptyList()
+        val labels = listOf("Default FoxAI") + packFiles.map { file ->
+            try { FapPackage.read(file).name } catch (_: Exception) { file.name + " (invalid)" }
+        }
+        packPicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
+        val wanted = selectName ?: prefs.getString("selected_fap", null)
+        val selectedIndex = packFiles.indexOfFirst { it.name == wanted }.let { if (it >= 0) it + 1 else 0 }
+        packPicker.setSelection(selectedIndex)
+        packPicker.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                val selected = packFiles.getOrNull(position - 1)
+                prefs.edit().putString("selected_fap", selected?.name).apply()
+                if (selected == null) {
+                    packInfo.text = "Default FoxAI assistant personality."
+                } else {
+                    try {
+                        val pack = FapPackage.read(selected)
+                        packInfo.text = "${pack.name}: ${pack.description}"
+                    } catch (error: Exception) {
+                        packInfo.text = error.message ?: "Invalid FAP package."
+                    }
+                }
+                val currentModel = modelFiles.getOrNull(modelPicker.selectedItemPosition)
+                if (currentModel != null && selected != null) loadLocalModel(currentModel)
+                else if (currentModel != null && selected == null) loadLocalModel(currentModel)
+            }
+        }
+    }
+
+    private fun selectedFapPrompt(): String {
+        val selected = packFiles.firstOrNull { it.name == prefs.getString("selected_fap", null) }
+            ?: return LocalAiEngine.DEFAULT_SYSTEM_INSTRUCTION
+        return FapPackage.read(selected).systemPrompt
     }
 
     private fun openModelPage(url: String) {
@@ -343,7 +452,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 localAi = null
                 old?.close()
                 val engine = LocalAiEngine(applicationContext)
-                engine.load(file)
+                engine.load(file, selectedFapPrompt())
                 localAi = engine
                 runOnUiThread {
                     status.text = "FoxAI is ready — offline"
