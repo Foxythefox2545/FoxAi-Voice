@@ -316,7 +316,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun chooseFapFile() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/zip"
+            type = "*/*"
         }
         startActivityForResult(intent, 44)
     }
