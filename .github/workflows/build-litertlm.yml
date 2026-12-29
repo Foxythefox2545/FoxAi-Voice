@@ -2,9 +2,6 @@ name: Convert and publish FoxAI LiteRT-LM model
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - ".github/workflows/build-litertlm.yml"
 
 permissions:
   contents: write
