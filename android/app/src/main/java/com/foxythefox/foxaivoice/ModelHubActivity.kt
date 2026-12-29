@@ -60,7 +60,7 @@ class ModelHubActivity : Activity() {
             setHintTextColor(Color.GRAY)
             setTextColor(Color.WHITE)
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setPadding(dp(12), 0, dp(12), 0)
             background = rounded(Color.rgb(20, 30, 49), 14)
