@@ -30,14 +30,13 @@ object DailyCredits {
         return prefs(context).getInt("remaining", DAILY_ALLOWANCE)
     }
 
-    fun costFor(model: File?): Int {
-        val bytes = model?.length() ?: 0L
-        return when {
-            model == null -> 2
-            bytes >= 1_000_000_000L -> 5
-            bytes >= 600_000_000L -> 3
-            else -> 1
-        }
+    fun costFor(model: File?): Int = costForBytes(model?.length() ?: 0L)
+
+    fun costForBytes(bytes: Long): Int = when {
+        bytes <= 0L -> 2
+        bytes >= 1_000_000_000L -> 5
+        bytes >= 600_000_000L -> 3
+        else -> 1
     }
 
     @Synchronized
