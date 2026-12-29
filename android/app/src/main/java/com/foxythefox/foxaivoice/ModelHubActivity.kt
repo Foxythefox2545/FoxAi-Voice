@@ -34,10 +34,15 @@ class ModelHubActivity : Activity() {
         val id: String,
         val likes: Int,
         val downloads: Int,
-        val files: List<ModelFile>
+        val files: List<ModelFile>,
+        val sourceUrl: String? = null
     )
 
-    private data class ModelFile(val name: String, val size: Long)
+    private data class ModelFile(
+        val name: String,
+        val size: Long,
+        val downloadUrl: String? = null
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,6 +76,12 @@ class ModelHubActivity : Activity() {
             text = "Search online model catalogue"
             isAllCaps = false
             setOnClickListener { searchModels(query.text.toString().trim()) }
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+
+        page.addView(Button(this).apply {
+            text = "Browse FoxAI hosted models"
+            isAllCaps = false
+            setOnClickListener { searchFoxAiModels() }
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
 
         page.addView(Button(this).apply {
@@ -157,6 +168,55 @@ class ModelHubActivity : Activity() {
         }
     }
 
+    private fun searchFoxAiModels() {
+        status.text = "Checking FoxAI's model releases…"
+        results.removeAllViews()
+        thread {
+            try {
+                val connection = (URL("https://api.github.com/repos/Foxythefox2545/FoxAi-Voice/releases/latest").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 15000
+                    readTimeout = 25000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "FoxAI-Voice-Model-Hub")
+                    setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                }
+                val code = connection.responseCode
+                if (code == 404) throw IllegalStateException("No FoxAI model release has been published yet. Run the 'Convert and publish FoxAI LiteRT-LM model' workflow first.")
+                if (code !in 200..299) throw IllegalStateException("GitHub catalogue returned HTTP $code")
+                val release = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                connection.disconnect()
+                val assets = release.optJSONArray("assets") ?: JSONArray()
+                val files = ArrayList<ModelFile>()
+                for (i in 0 until assets.length()) {
+                    val asset = assets.optJSONObject(i) ?: continue
+                    val name = asset.optString("name")
+                    val url = asset.optString("browser_download_url")
+                    if (name.endsWith(".litertlm", true) && url.startsWith("https://")) {
+                        files.add(ModelFile(name, asset.optLong("size", 0L), url))
+                    }
+                }
+                val repoUrl = release.optString("html_url").ifBlank { "https://github.com/Foxythefox2545/FoxAi-Voice/releases" }
+                runOnUiThread {
+                    if (files.isEmpty()) {
+                        status.text = "The latest FoxAI release has no .litertlm model asset yet."
+                    } else {
+                        status.text = "Found ${files.size} FoxAI-hosted model file(s)."
+                        addRepoCard(ModelRepo(
+                            release.optString("name", "FoxAI Model Release"),
+                            0,
+                            0,
+                            files,
+                            repoUrl
+                        ))
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread { status.text = error.message ?: "Couldn't check FoxAI releases." }
+            }
+        }
+    }
+
     private fun addRepoCard(repo: ModelRepo) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -182,7 +242,7 @@ class ModelHubActivity : Activity() {
             .setTitle(repo.id)
             .setItems(labels) { _, which -> confirmDownload(repo, repo.files[which]) }
             .setNegativeButton("Cancel", null)
-            .setNeutralButton("Open model page") { _, _ -> openUrl("https://huggingface.co/${repo.id}/tree/main") }
+            .setNeutralButton("Open model page") { _, _ -> openUrl(repo.sourceUrl ?: "https://huggingface.co/${repo.id}/tree/main") }
             .show()
     }
 
@@ -195,7 +255,7 @@ class ModelHubActivity : Activity() {
             .setMessage("${repo.id}\n$name\n$sizeText\n\nThis downloads the model into FoxAI's private storage. The model's host may require you to accept its licence first.")
             .setPositiveButton("Download") { _, _ -> downloadModel(repo, modelFile, target) }
             .setNegativeButton("Cancel", null)
-            .setNeutralButton("Open repository") { _, _ -> openUrl("https://huggingface.co/${repo.id}/tree/main") }
+            .setNeutralButton("Open repository") { _, _ -> openUrl(repo.sourceUrl ?: "https://huggingface.co/${repo.id}/tree/main") }
             .show()
     }
 
@@ -213,7 +273,9 @@ class ModelHubActivity : Activity() {
             var temp: File? = null
             try {
                 val encodedPath = modelFile.name.split("/").joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
-                val url = URL("https://huggingface.co/${repo.id}/resolve/main/$encodedPath")
+                val downloadAddress = modelFile.downloadUrl
+                    ?: "https://huggingface.co/${repo.id}/resolve/main/$encodedPath"
+                val url = URL(downloadAddress)
                 val connection = (url.openConnection() as HttpURLConnection).apply {
                     instanceFollowRedirects = true
                     connectTimeout = 20000
