@@ -60,3 +60,27 @@ APK output: `android/app/build/outputs/apk/debug/app-debug.apk`
 ## System assistant / Side key
 
 This preview opens as a standalone assistant app. Making it the assistant launched by holding Samsung's Side button still requires Android's assistant-role / VoiceInteractionService integration and support from the installed One UI version. The app does not silently remap the hardware key.
+
+
+## Model Hub, Model Maker and daily credits
+
+The Android app includes **FoxAI Model Hub**:
+
+- Searches the public Hugging Face model catalogue over HTTPS and lists repositories that expose `.litertlm` files.
+- Shows available model files and their reported sizes, then downloads them into the app's private model folder.
+- Opens the original repository when a download is gated or the host returns HTTP 403. FoxAI does not ask for or store your Hugging Face password or access token.
+- Also links to Google's official LiteRT model recipes: https://github.com/google-ai-edge/litert-samples/tree/main/models
+
+The **Model Maker** creates custom `.fap` assistant profiles (name, description and system instructions). These are reusable assistant configurations, not newly trained neural-network weights.
+
+### Daily credits
+
+- Each installation has a local allowance of 100 demo credits per device-local calendar day.
+- Small models (under 600 MB): 1 credit per generated reply.
+- Models from 600 MB to under 1 GB: 3 credits per reply.
+- Models of 1 GB or larger: 5 credits per reply.
+- Cloud-backend replies: 2 credits per reply.
+- Credits reset automatically when the device-local date changes.
+- Credits are an app-side usage counter only; they are not money, do not purchase model access, and are not issued by model hosts.
+
+The catalogue needs internet access. Once a compatible model is downloaded and loaded, local text generation works without an AI API. A listed model is not guaranteed to run well on every device; check model size and hardware compatibility before downloading.
