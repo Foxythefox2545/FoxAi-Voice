@@ -2,7 +2,9 @@ package com.foxythefox.foxaivoice
 
 import android.content.Context
 import java.io.File
-import java.time.LocalDate
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Local demo quota only. Credits are not money and are not connected to a model provider.
@@ -18,7 +20,7 @@ object DailyCredits {
     @Synchronized
     private fun refreshDay(context: Context) {
         val p = prefs(context)
-        val today = LocalDate.now().toString()
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         if (p.getString("day", null) != today) {
             p.edit().putString("day", today).putInt("remaining", DAILY_ALLOWANCE).apply()
         }
