@@ -84,3 +84,17 @@ The **Model Maker** creates custom `.fap` assistant profiles (name, description 
 - Credits are an app-side usage counter only; they are not money, do not purchase model access, and are not issued by model hosts.
 
 The catalogue needs internet access. Once a compatible model is downloaded and loaded, local text generation works without an AI API. A listed model is not guaranteed to run well on every device; check model size and hardware compatibility before downloading.
+
+
+## FoxAI-hosted LiteRT-LM model
+
+FoxAI includes a GitHub Actions conversion workflow at `.github/workflows/build-litertlm.yml`. It converts Google's `google/gemma-3-270m-it` checkpoint into a real `.litertlm` bundle, checks that the output exists and is below the app's 1.5 GB download limit, calculates a SHA-256 checksum, and publishes the bundle as a GitHub Release asset.
+
+### First-time setup and conversion
+
+1. In the repository's **Settings → Secrets and variables → Actions**, add a repository secret named `HF_TOKEN` containing a Hugging Face read token. Gemma may require accepting Google's model terms on its source page while signed in.
+2. Open **Actions → Convert and publish FoxAI LiteRT-LM model**.
+3. Choose **Run workflow** and wait for the conversion and release upload to finish.
+4. Open FoxAI Model Hub and tap **Browse FoxAI hosted models**. The app reads the latest public GitHub Release and downloads its `.litertlm` asset directly into private app storage.
+
+The workflow does not commit large model weights into Git history. It publishes only after conversion succeeds and a non-empty output file passes the size check. The model remains subject to Google's Gemma terms and licence. The first conversion is not automatic because it requires the repository secret and may consume substantial build time.
