@@ -176,7 +176,7 @@ class ModelHubActivity : Activity() {
     private fun showFiles(repo: ModelRepo) {
         val labels = repo.files.map { file ->
             val size = if (file.size > 0) prettySize(file.size) else "size not reported"
-            "${file.name}  •  $size  •  ${DailyCredits.costFor(File("x".repeat(0)))}"
+            "${file.name}  •  $size  •  ${DailyCredits.costForBytes(file.size)} credits / reply"
         }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle(repo.id)
@@ -252,6 +252,9 @@ class ModelHubActivity : Activity() {
                 if (temp!!.length() == 0L) throw IllegalStateException("The downloaded file was empty.")
                 if (target.exists()) target.delete()
                 if (!temp!!.renameTo(target)) throw IllegalStateException("Couldn't move the downloaded model into FoxAI storage.")
+                getSharedPreferences("foxai", MODE_PRIVATE).edit()
+                    .putString("selected_model", target.name)
+                    .apply()
                 runOnUiThread {
                     progress.dismiss()
                     status.text = "Downloaded ${target.name}. Return to FoxAI; it will appear in your model list."
@@ -319,6 +322,9 @@ class ModelHubActivity : Activity() {
                             zip.write(manifest.toString(2).toByteArray(Charsets.UTF_8))
                             zip.closeEntry()
                         }
+                        getSharedPreferences("foxai", MODE_PRIVATE).edit()
+                            .putString("selected_fap", output.name)
+                            .apply()
                         Toast.makeText(this, "Created ${output.name}. Return to FoxAI and choose it in Extensions.", Toast.LENGTH_LONG).show()
                         setResult(RESULT_OK, Intent().putExtra("fap_created", output.name))
                     } catch (error: Exception) {
