@@ -200,6 +200,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }, LinearLayout.LayoutParams(matchParent(), dp(47)).apply { topMargin = dp(8) })
 
         page.addView(Button(this).apply {
+            text = "✦  Open FoxAI Model Hub"
+            isAllCaps = false
+            setTextColor(Color.rgb(3, 14, 28))
+            background = rounded(Color.rgb(76, 222, 247), 16)
+            setOnClickListener { startActivity(Intent(this@MainActivity, ModelHubActivity::class.java)) }
+        }, LinearLayout.LayoutParams(matchParent(), dp(49)).apply { topMargin = dp(8) })
+
+        page.addView(Button(this).apply {
             text = "Get Gemma 3 270M (about 304 MB)"
             isAllCaps = false
             setTextColor(Color.rgb(100, 226, 255))
@@ -262,6 +270,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             isFillViewport = true
             addView(page)
         })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::modelPicker.isInitialized) refreshModelList(prefs.getString("selected_model", null))
+        if (::packPicker.isInitialized) refreshFapList(prefs.getString("selected_fap", null))
     }
 
     private fun startListening() {
@@ -475,6 +489,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         input.setText("")
         val offline = localAi
         if (offline != null) {
+            val activeFile = modelFiles.getOrNull(modelPicker.selectedItemPosition)
+            val cost = DailyCredits.costFor(activeFile)
+            if (!DailyCredits.spend(this, cost)) {
+                status.text = "Daily credits used up"
+                conversation.text = "FOXAI\nYou have used today's credits. They reset automatically tomorrow."
+                return
+            }
+            modelInfo.text = "Daily credits remaining: ${DailyCredits.remaining(this)}"
             conversation.text = "YOU\n$clean\n\nFOXAI\nThinking on your device…"
             status.text = "FoxAI is thinking offline…"
             orb.mode = 2
@@ -506,6 +528,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             speak("Please connect your FoxAI server to enable AI answers.")
             return
         }
+        val cloudCost = DailyCredits.costFor(null)
+        if (!DailyCredits.spend(this, cloudCost)) {
+            status.text = "Daily credits used up"
+            conversation.text = "FOXAI\nYou have used today's credits. They reset automatically tomorrow."
+            return
+        }
+        modelInfo.text = "Daily credits remaining: ${DailyCredits.remaining(this)}"
         status.text = "FoxAI is thinking…"
         orb.mode = 2
         thread {
