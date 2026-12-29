@@ -1,0 +1,75 @@
+name: Convert and publish FoxAI LiteRT-LM model
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/build-litertlm.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Check model access
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::error::Add a Hugging Face read token as the repository Actions secret HF_TOKEN, then run this workflow again. Gemma downloads may require accepting Google's model terms first."
+            exit 1
+          fi
+
+      - name: Install LiteRT converter
+        run: uv tool install litert-torch-nightly
+
+      - name: Convert Gemma 3 270M IT to LiteRT-LM
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          litert-torch export_hf \
+            --model=google/gemma-3-270m-it \
+            --output_dir=build/foxai-gemma3-270m \
+            --externalize_embedder
+
+      - name: Verify generated bundle
+        run: |
+          MODEL="build/foxai-gemma3-270m/model.litertlm"
+          test -s "$MODEL" || { echo "::error::Converter did not create model.litertlm"; exit 1; }
+          SIZE=$(stat -c%s "$MODEL")
+          echo "Generated model size: $SIZE bytes"
+          test "$SIZE" -lt 1500000000 || { echo "::error::Model exceeds FoxAI's 1.5 GB download limit"; exit 1; }
+          sha256sum "$MODEL" | tee build/foxai-gemma3-270m/SHA256SUMS.txt
+
+      - name: Publish model as a GitHub Release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: foxai-gemma3-270m-v1
+          name: FoxAI Gemma 3 270M IT (LiteRT-LM)
+          body: |
+            Converted for FoxAI Voice using Google's LiteRT Torch exporter.
+
+            Model source: google/gemma-3-270m-it
+            Format: LiteRT-LM (.litertlm)
+            Intended use: local inference in FoxAI Voice.
+
+            This is a converted pretrained model, not a model trained from scratch by FoxAI. Use is subject to Google's Gemma terms and the source model licence.
+          files: |
+            build/foxai-gemma3-270m/model.litertlm
+            build/foxai-gemma3-270m/SHA256SUMS.txt
+          fail_on_unmatched_files: true
+          make_latest: true
